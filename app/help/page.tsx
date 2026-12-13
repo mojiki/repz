@@ -68,6 +68,10 @@ export default function HelpPage() {
             <b>最大重量</b>と<b>トータルボリューム</b>（例: 「最大重量60kg / トータル1,300kg」）を表示する。
             セット数や単純な最大値だけだと、セットごとに重量・回数が違うと実態と合わないため。
           </li>
+          <li>
+            <b>動きのジャンル</b>がある種目はジャンル名も表示するので、プレス・プル・脚などに
+            偏りがないか確認できる。
+          </li>
         </ul>
       </section>
 
@@ -170,7 +174,7 @@ export default function HelpPage() {
           <li>
             <span className="font-bold text-foreground">動きのジャンル</span> …
             種目名の下の選択欄で「ホリゾンタルプレス」などを設定する（選んだ時点で保存）。
-            種目を選ぶ画面や記録の画面に表示される。「ジャンルなし」にすると何も出ない。
+            トップ画面や種目を選ぶ画面、記録の画面に表示される。「ジャンルなし」にすると何も出ない。
           </li>
           <li>
             <span className="font-bold text-foreground">メニューテンプレート</span> …

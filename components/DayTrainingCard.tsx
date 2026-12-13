@@ -4,12 +4,14 @@ import { compareVolume, totalVolume } from "@/lib/calc";
 import { fmtKg, fmtKgPrecise } from "@/lib/format";
 import { groupSetsByExercise } from "@/lib/queries";
 import { VolumeProgress } from "@/components/VolumeProgress";
+import { MovementLine } from "@/components/MovementTag";
+import { movementLabel } from "@/lib/movement";
 
 type SetLite = {
   exerciseId: number;
   weight: number;
   reps: number;
-  exercise: { id: number; name: string; category: string };
+  exercise: { id: number; name: string; category: string; movement: string | null };
 };
 
 /** 種目ID -> その種目を前回やった日と合計ボリューム */
@@ -99,10 +101,15 @@ export function DayTrainingCard({
                 const volume = totalVolume(g.sets);
                 const maxWeight = Math.max(...g.sets.map((s) => s.weight));
                 const prevVolume = baseline(g.exercise.id);
+                const movement = movementLabel(g.exercise.movement);
                 return (
                   <li key={g.exercise.id} className="space-y-0.5 py-2 first:pt-1 last:pb-0">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="min-w-0 truncate">{g.exercise.name}</span>
+                      {/* ジャンルは種目名の横に小さく。入りきらないときは次の行に折り返す */}
+                      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                        <span className="max-w-full truncate">{g.exercise.name}</span>
+                        {movement && <span className="text-xs text-muted">{movement}</span>}
+                      </span>
                       <span className="shrink-0">
                         <ExerciseDelta
                           volume={volume}
@@ -120,16 +127,20 @@ export function DayTrainingCard({
               })}
             </ul>
           ) : (
-            <ul className="space-y-1 text-sm">
+            <ul className="space-y-2 text-sm">
               {groups.map((g) => {
                 const maxWeight = Math.max(...g.sets.map((s) => s.weight));
                 const volume = totalVolume(g.sets);
                 return (
-                  <li key={g.exercise.id} className="flex justify-between">
-                    <span className="min-w-0 truncate">{g.exercise.name}</span>
-                    <span className="ml-2 shrink-0 text-muted">
-                      最大重量{maxWeight}kg / トータル{fmtKg(volume)}
-                    </span>
+                  <li key={g.exercise.id}>
+                    <div className="flex justify-between">
+                      <span className="min-w-0 truncate">{g.exercise.name}</span>
+                      <span className="ml-2 shrink-0 text-muted">
+                        最大重量{maxWeight}kg / トータル{fmtKg(volume)}
+                      </span>
+                    </div>
+                    {/* 右側の数値が長いので、ジャンルは下の行に出して省略されないようにする */}
+                    <MovementLine movement={g.exercise.movement} />
                   </li>
                 );
               })}
