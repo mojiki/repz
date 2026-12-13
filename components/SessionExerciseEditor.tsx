@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { deleteSessionExercise } from "@/app/actions";
 import { DangerButton } from "@/components/ui";
+import { MovementChip } from "@/components/MovementTag";
 import { estimate1RM } from "@/lib/calc";
 
 type SetLite = { id: number; setNumber: number; weight: number; reps: number };
@@ -12,7 +13,7 @@ export function SessionExerciseEditor({
   editDate,
 }: {
   sessionId: number;
-  exercise: { id: number; name: string; category: string };
+  exercise: { id: number; name: string; category: string; movement: string | null };
   sets: SetLite[];
   editDate: string;
 }) {
@@ -23,7 +24,10 @@ export function SessionExerciseEditor({
     <div className="card space-y-2">
       <div className="flex items-start justify-between">
         <div>
-          <span className="chip">{exercise.category}</span>
+          <span className="flex flex-wrap gap-1.5">
+            <span className="chip">{exercise.category}</span>
+            <MovementChip movement={exercise.movement} />
+          </span>
           <h3 className="mt-1 font-bold">{exercise.name}</h3>
         </div>
         <Link

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/ui";
+import { MovementChip } from "@/components/MovementTag";
 import { formatShort, todayStr } from "@/lib/date";
 import {
   getExercise,
@@ -47,7 +48,10 @@ export default async function ExerciseInputPage({
     <div className="space-y-4">
       <BackLink href={backHref} label={backLabel} />
       <div>
-        <p className="chip">{exercise.category}</p>
+        <p className="flex flex-wrap gap-1.5">
+          <span className="chip">{exercise.category}</span>
+          <MovementChip movement={exercise.movement} />
+        </p>
         <h1 className="mt-1 text-xl font-bold">{exercise.name}</h1>
         <p className="mt-1 text-xs text-muted">記録日: {formatShort(date)}</p>
         {previous && (

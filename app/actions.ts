@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { dateStrToDate } from "@/lib/date";
+import { toMovement } from "@/lib/movement";
 
 /** クライアントの Router Cache を破棄する (戻る操作で古い画面が出ないように) */
 function revalidateAll() {
@@ -114,7 +115,13 @@ export async function deleteSession(id: number) {
 /* 種目マスタ                                                          */
 /* ------------------------------------------------------------------ */
 
-export async function addExercise(category: string, name: string) {
+/** 動きのジャンルを設定する (空文字・未知の値は指定なし) */
+export async function setExerciseMovement(id: number, movement: string) {
+  await prisma.exercise.update({ where: { id }, data: { movement: toMovement(movement) } });
+  revalidateAll();
+}
+
+export async function addExercise(category: string, name: string, movement = "") {
   const c = category.trim();
   const n = name.trim();
   if (!c || !n) return;
@@ -127,7 +134,12 @@ export async function addExercise(category: string, name: string) {
     _max: { sortOrder: true },
   });
   await prisma.exercise.create({
-    data: { category: c, name: n, sortOrder: (max._max.sortOrder ?? -1) + 1 },
+    data: {
+      category: c,
+      name: n,
+      sortOrder: (max._max.sortOrder ?? -1) + 1,
+      movement: toMovement(movement),
+    },
   });
   revalidateAll();
 }

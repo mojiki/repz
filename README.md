@@ -12,8 +12,8 @@
 
 | 項目 | 内容 |
 |---|---|
-| 文書リビジョン | **Rev.16** |
-| 最終更新 | 2026-11-15 |
+| 文書リビジョン | **Rev.17** |
+| 最終更新 | 2026-12-13 |
 | 対応するコード | `main` ブランチ（Rev.13 のコミット時点） |
 | 本番 | Vercel（Hobby）`myapp21/repz`、DB は Turso（AWS 東京） |
 
@@ -78,6 +78,7 @@
 | 機能 | 内容 |
 |---|---|
 | 種目選択 | 大分類 → 種目名の階層選択（手入力なし。固定リスト＋設定画面から追加・削除・並び替え） |
+| 動きのジャンル | 種目に「ホリゾンタルプレス」などの動きの分類を付けて表示。設定画面で種目ごとに変更・指定なしにできる（§6.11） |
 | セット入力 | 前回同種目の同セット番号の値を初期値にする。重量は ±2.5kg、回数は ±1 のステッパー。セット追加は前回値コピー |
 | 前回比（セット入力） | 画面上部に「この種目 前回◯kg → あと◯kg」を固定表示。入力に合わせてリアルタイム更新（§6.6） |
 | PR バッジ | 推定1RM が過去最良を超えたセットに「MAX更新!」 |
@@ -231,7 +232,8 @@ sequenceDiagram
 | `npm run db:seed` | 初期種目の投入（冪等） |
 | `npm run db:sql` | 空 DB から現スキーマまでの DDL を標準出力へ |
 | `npm run db:studio` | Prisma Studio |
-| `npm run db:push-turso` | `tsx scripts/setup-turso.ts && prisma db seed`。**Turso へのスキーマ適用＋初期種目投入**（環境変数で Turso を指定して実行） |
+| `npm run db:push-turso` | `tsx scripts/setup-turso.ts && prisma db seed`。**初回構築用**: Turso へのスキーマ適用＋初期種目投入（環境変数で Turso を指定して実行） |
+| `npm run db:migrate-turso` | `tsx scripts/setup-turso.ts`。**運用中のスキーマ変更用**: 未適用の migration だけを Turso に当てる（seed は走らない。§15 D-33） |
 
 ---
 
@@ -262,6 +264,7 @@ repz/
 │  ├─ date.ts                     日付ユーティリティ（TZ・月曜始まり・表示整形）
 │  ├─ calc.ts                     推定1RM・ボリューム・前回比（純粋関数。クライアントからも使う）
 │  ├─ format.ts                   fmtKg / fmtKgPrecise
+│  ├─ movement.ts                 動きのジャンルの定義（key と表示名。§6.11）
 │  └─ queries.ts                  読み取りクエリ全般（§9）
 ├─ app/
 │  ├─ layout.tsx                  ルートレイアウト（ヘッダー・下部の Top リンク・フォント・viewport）
@@ -292,6 +295,7 @@ repz/
    ├─ VolumeProgress.tsx          「あと◯kg」＋進捗バー
    ├─ VolumeDiff.tsx              週間ボリュームの前週比
    ├─ FilterChips.tsx             絞り込みのボタン群（単位・期間・部位。URL の検索パラメータで状態を持つリンク）
+   ├─ MovementTag.tsx             動きのジャンルの表示（見出しのチップ / 一覧の2段目）
    ├─ HistoryTabs.tsx             推移の2画面（総重量／重量の伸び）の切り替えタブ
    ├─ SetInputForm.tsx            セット入力フォーム（クライアント）
    ├─ SessionExerciseEditor.tsx   セッション詳細の種目ブロック
@@ -451,6 +455,7 @@ erDiagram
         string category "大分類"
         string name "大分類内で一意"
         int sort_order "表示順"
+        string movement "動きのジャンル (null 可)"
         datetime created_at
     }
     workout_sessions {
@@ -515,6 +520,7 @@ model Exercise {
   category  String // 大分類 (胸/背中/脚/肩/腕/その他)
   name      String
   sortOrder Int      @default(0) @map("sort_order")
+  movement  String? // 動きのジャンル (lib/movement.ts の key)。該当なしは null
   createdAt DateTime @default(now()) @map("created_at")
 
   sets             Set[]
@@ -598,7 +604,7 @@ model MenuTemplateExercise {
 
 | テーブル | 役割 | 主なカラム・制約 |
 |---|---|---|
-| `exercises` | 種目マスタ | `category`（大分類）、`name`、`sort_order`（大分類内の表示順）。**`(category, name)` は一意** |
+| `exercises` | 種目マスタ | `category`（大分類）、`name`、`sort_order`（大分類内の表示順）、`movement`（動きのジャンルの key。null 可。§6.11）。**`(category, name)` は一意** |
 | `workout_sessions` | トレーニング日 | `date`（**一意**＝1日1セッション）、`memo`（null 可）。1日に複数回行っても1セッションに統合する運用 |
 | `sets` | セット記録 | `session_id`、`exercise_id`、`set_number`（1 始まり）、`weight`（kg、float）、`reps`（int）。`set_number` は種目ごとの連番 |
 | `body_weights` | 体重 | `date`（**一意**＝同日は上書き）、`weight`（kg） |
@@ -628,10 +634,12 @@ stateDiagram-v2
 |---|---|
 | `20260905155421_init` | 6 テーブルと索引（`workout_sessions.date` / `body_weights.date` の一意索引、`sets` / `menu_template_exercises` の索引） |
 | `20260906021500_exercise_category_name_unique` | `exercises(category, name)` の一意索引を追加 |
+| `20261213204100_exercise_movement` | `exercises.movement` を追加し、初期種目の名前に一致する行へジャンルを入れる（改名・自作の種目は null） |
 
 - 新しい migration の作り方: `prisma/schema.prisma` を編集 → `npm run db:migrate`（対話式）。
   **非対話環境では `migrate dev` が動かない**ため、`prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --script` で SQL を出して、`prisma/migrations/<日時>_<名前>/migration.sql` を手で作り、`prisma migrate deploy` で適用する（Prisma 7 では `--from-schema-datamodel` ではなく `--from-migrations` / `--to-schema` 等を使う）。
-- Turso へは §14.2 の手順（`npm run db:push-turso`）。
+- 運用中の Turso へは `npm run db:migrate-turso`（§14.3）。初回構築は §14.1 の `db:push-turso`。
+- 列を足す migration のように **データの埋め込みが必要な場合は、migration の SQL に `UPDATE` を書く**（seed は既存の行を更新しない）。
 
 ### 5.5 初期種目（38 件）
 
@@ -645,6 +653,8 @@ stateDiagram-v2
 | 肩（6） | ショルダープレス / サイドレイズ / フロントレイズ / リアレイズ / アップライトロウ / シュラッグ |
 | 腕（7） | バーベルカール / ダンベルカール / ハンマーカール / インクラインカール / トライセプスプレスダウン / スカルクラッシャー / フレンチプレス |
 | その他（5） | アブローラー / クランチ / レッグレイズ / プランク / バックエクステンション |
+
+動きのジャンルの初期値は §6.11 の表。
 
 ### 5.6 日付の扱い
 
@@ -771,6 +781,23 @@ flowchart TD
 - **集計値**: 「直近」＝最後の点、「期間の変化」＝期間の最初の点→最後の点の差（2 点以上のとき）、「最高」＝期間内の最大（同じ値が複数あれば**最初に到達した日**）。
 - **縦軸は自動**（0 から始めない）。総重量（§6.9）と違い、重量は伸びの傾きを見たいので、0 から始めると平らに見える（D-31）。
 
+### 6.11 動きのジャンル
+
+種目を「動き」で分類して表示する。DB（`exercises.movement`）には **key** を保存し、表示名は `lib/movement.ts` で持つ（表示名を変えてもデータ移行が要らない）。
+
+| 表示名 | key | 初期値が入る種目 |
+|---|---|---|
+| ホリゾンタルプレス | `horizontal_press` | ベンチプレス、インクラインベンチプレス、ダンベルプレス、チェストプレス |
+| ホリゾンタルプル | `horizontal_pull` | ベントオーバーロウ、シーテッドロウ、ワンハンドロウ |
+| バーチカルプレス | `vertical_press` | ショルダープレス、ディップス |
+| バーチカルプル | `vertical_pull` | 懸垂、ラットプルダウン |
+| ヒップヒンジ | `hip_hinge` | デッドリフト、ルーマニアンデッドリフト、バックエクステンション |
+| スクワット | `squat` | スクワット、レッグプレス、ブルガリアンスクワット |
+| （指定なし） | `null` | 上記以外（単関節種目・体幹など）。**何も表示しない** |
+
+- 利用者は設定画面で種目ごとに変更でき、指定なしにも戻せる。未知の値は保存時に `null` へ丸める（`toMovement`）。
+- 表示する場所: 種目選択（大分類・テンプレート）の一覧は**名前の下に小さく**、セット入力・種目別・重量の伸び・セッション詳細の見出しは**大分類の隣のチップ**。**Top（今日トレ・直近トレ）には出さない**（D-32）。
+
 ---
 
 ## 7. 画面仕様
@@ -867,6 +894,8 @@ flowchart LR
 
 **`/record/template/[id]`**: テンプレートの種目を順番にボタン表示（大分類チップ付き）。→ `/record/exercise/{id}`。種目が無ければ案内文。存在しなければ 404。
 
+種目の一覧（大分類・テンプレート）では、動きのジャンルがある種目は名前の下に小さく表示する（§6.11）。セット入力・`/exercise/[id]`・`/history/weight`・セッション詳細では、大分類チップの隣（`/history/weight` はカードの上部）にジャンルのチップを出す。
+
 ### 7.4 セット入力（`/record/exercise/[id]`）
 
 `?date=` があればその日付、無ければ今日。**4つのクエリ（種目・その日のセッション・前回セット・自己ベスト）を同時に取得**し、種目が無ければ 404。
@@ -911,7 +940,7 @@ flowchart LR
 
 ### 7.8 設定（`/settings`）
 
-- **種目**（`ExerciseAdmin`）: 「種目を追加」（大分類のセレクト＋種目名＋追加。大分類の選択肢は既定6種＋DBにあるもの）。大分類ごとに、`▲▼`（同大分類内で入れ替え）、名前の入力欄（**フォーカスが外れたとき**に保存）、`×`（確認ダイアログ「過去の記録も削除されます」）。
+- **種目**（`ExerciseAdmin`）: 「種目を追加」（大分類のセレクト＋種目名＋追加。大分類の選択肢は既定6種＋DBにあるもの）。大分類ごとに、`▲▼`（同大分類内で入れ替え）、名前の入力欄（**フォーカスが外れたとき**に保存）、その下に**動きのジャンルの選択**（「ジャンルなし」＋6種。**選んだ時点**で保存。追加フォームにも同じ選択がある）、`×`（確認ダイアログ「過去の記録も削除されます」）。
 - **メニューテンプレート**（`TemplateSection`）: 一覧（`📋 名前`、種目名を `・` で連結、「編集」「削除」）、「テンプレートを作成」（名前＋作成 → 編集画面へ遷移）。
 - **データ**: 「⬇ トレーニング記録 CSV」「⬇ 体重記録 CSV」。
 - **認証について**（`BASIC_AUTH_*` で有効化される旨の注記）。
@@ -978,7 +1007,8 @@ URL には既定値を載せない（既定は `/history`、日別・胸なら `
 | `updateSessionMemo` | `dateStr, memo` | `upsert` でメモ更新。空にしてセットも無ければセッション削除 |
 | `deleteSession` | `id` | セッション削除（セットはカスケード）→ `redirect("/")` |
 | `updateSet` / `deleteSet` | | セット単体の更新・削除。**現在 UI からは未使用**（予備） |
-| `addExercise` | `category, name` | 空は無視。同大分類・同名は無視。`sort_order` = 大分類内の最大 + 1 |
+| `addExercise` | `category, name, movement?` | 空は無視。同大分類・同名は無視。`sort_order` = 大分類内の最大 + 1。`movement` は `toMovement` で丸める |
+| `setExerciseMovement` | `id, movement` | 動きのジャンルを更新（空文字・未知の値は `null`） |
 | `renameExercise` | `id, name` | 空・同名・重複は無視 |
 | `deleteExercise` | `id` | 種目削除（セットとテンプレート行もカスケード） |
 | `moveExercise` | `id, "up"\|"down"` | 同大分類内で隣と `sort_order` を入れ替え（トランザクション） |
@@ -1225,6 +1255,7 @@ npm run build
 16. 種目別（`/exercise/[id]`）にボリューム推移のグラフが出て、`/history` の「日別・その部位」の数字と一致する。
 17. 重量の伸び（`/history/weight`）: 部位・種目・期間を切り替えても「戻る」の履歴が増えない。自己ベスト更新の日が大きい点で描かれ、一覧の「更新」と一致する（同じ重量・最初の日は更新にならない）。期間を短くしても、期間の最初の日が期間より前の記録と比べて判定される。自重（0kg）の種目は最大回数で表示される。タブで総重量と行き来できる。
 18. `/exercise/[id]` の重量推移の見出し右「期間を変えて見る →」から、その種目で `/history/weight` が開く。
+19. 動きのジャンル: 種目一覧とセット入力の見出しに表示され、指定なしの種目には何も出ない。設定で変更・追加すると再読み込み後も残る。Top には出ない。
 
 ### 12.4 Server Action を HTTP で直接検証する方法
 
@@ -1316,7 +1347,7 @@ flowchart LR
 | やること | 手順 |
 |---|---|
 | 画面・ロジックの変更 | `git push` だけ。Vercel が自動ビルド・デプロイ（1〜2分） |
-| スキーマ変更 | `schema.prisma` を編集 → `npm run db:migrate`（ローカルに migration を作る）→ Turso に `npm run db:push-turso`（§14.1 の 4）→ コードを `git push` |
+| スキーマ変更 | `schema.prisma` を編集 → `npm run db:migrate`（ローカルに migration を作る）→ **先に** Turso へ `npm run db:migrate-turso` → **そのあと** `git push`（順番が逆だと、新しいコードが無い列を読んで本番が全画面エラーになる） |
 | 環境変数の変更 | Vercel の Settings で変更 → **手動で Redeploy**（自動では反映されない） |
 | バックアップ | **月1回、設定画面から CSV を2種類保存**。Turso 無料プランに自動バックアップは無い |
 | 表示が遅い | Function Region と DB の地域を確認（§9.1、§18.1） |
@@ -1326,8 +1357,8 @@ flowchart LR
 ```mermaid
 flowchart TD
     A["schema.prisma を編集"] --> B["npm run db:migrate<br/>(ローカル SQLite に migration を作成・適用)"]
-    B --> C["環境変数で Turso を指定して<br/>npm run db:push-turso"]
-    C --> D["git push (コード側を反映)"]
+    B --> C["先に: 環境変数で Turso を指定して<br/>npm run db:migrate-turso"]
+    C --> D["後で: git push (コード側を反映)"]
 ```
 
 ### 14.4 料金
@@ -1411,6 +1442,8 @@ flowchart LR
 | D-29 | 最大重量が常に 0 の**自重種目は最大回数**で表示 | 0kg のグラフは意味がない。回数の伸びが自重種目の「伸び」 |
 | D-30 | 既定は**最後にトレーニングした種目・全期間**。種目チップは**記録のあるものだけ** | 開いてすぐ直近の種目の伸びが見える。重量の伸びは長い期間ほど意味がある（総重量は 3 か月）。記録の無い種目のチップは空のグラフにしかならない |
 | D-31 | 重量のグラフの**縦軸は自動**（0 から始めない） | 総重量と逆。0 から始めると、数 kg の伸びが平らに見える |
+| D-32 | 動きのジャンルは**一覧では名前の下に2段で、選んだ後はチップ**。Top には出さない。該当なしは何も出さない | スマホ幅で長い種目名とジャンル名を1行に並べると崩れる。見出し区切り案は利用者の並び順より分類が優先されるため不採用。今日トレは情報が多い |
+| D-33 | ジャンルは **DB の列**（名前からの対応表にしない）。運用中の反映は**スキーマだけ**（`db:migrate-turso`） | 改名・自作の種目にも付けられる。`db:push-turso` は seed も走り、削除・改名した初期種目が復活してしまう |
 
 ---
 
@@ -1482,7 +1515,17 @@ timeline
         10-25 : Rev.11 速度改善 : Rev.12 前回比 : Rev.13 文書統合 : Rev.14 Mermaid 図
     section 2026年11月
         11-15 : Rev.15 総重量の推移 : Rev.16 重量の伸び
+    section 2026年12月
+        12-13 : Rev.17 動きのジャンル
 ```
+
+### Rev.17 — 2026-12-13
+
+| 区分 | 内容 | 理由・影響 |
+|---|---|---|
+| 機能 | **種目に動きのジャンル**（ホリゾンタル／バーチカルのプレス・プル、ヒップヒンジ、スクワット）を表示。設定画面で種目ごとに変更・追加時に指定できる | 種目を選ぶときと選んだ後に、動きの種類が分かるようにしたい（D-32） |
+| 構成 | `exercises.movement` を追加する migration（初期種目へ値を埋める）、`lib/movement.ts`、`components/MovementTag.tsx`、`setExerciseMovement`、`npm run db:migrate-turso` を追加 | 本番は **コードの push より先に** `db:migrate-turso` が必要。既存データへの適用を、改名・追加した種目を含む旧スキーマの DB で確認（既存の列・記録は無変更） |
+| 文書 | README（§1.2・3.4・4・5・6.11・7・8・12.3・14.3・15、ER 図・スキーマ変更の図・タイムライン）、`/help`、`docs/repz-manual.html` を更新 | |
 
 ### Rev.16 — 2026-11-15 · `43d698d`
 

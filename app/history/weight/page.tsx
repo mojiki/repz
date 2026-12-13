@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Exercise } from "@/app/generated/prisma/client";
 import { BackLink } from "@/components/ui";
+import { MovementChip } from "@/components/MovementTag";
 import { FilterChips } from "@/components/FilterChips";
 import { HistoryTabs } from "@/components/HistoryTabs";
 import { LineTrend } from "@/components/Chart";
@@ -162,6 +163,7 @@ export default async function WeightHistoryPage({
       ) : (
         <>
           <section className="card space-y-3">
+            <MovementChip movement={exercise.movement} />
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="min-w-0 font-bold">
                 <span className="truncate">{exercise.name}</span>

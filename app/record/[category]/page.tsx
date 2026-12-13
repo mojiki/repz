@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/ui";
+import { MovementLine } from "@/components/MovementTag";
 import { getExercisesByCategory } from "@/lib/queries";
 import { todayStr } from "@/lib/date";
 
@@ -38,7 +39,10 @@ export default async function CategoryPage({
               href={`/record/exercise/${e.id}${q}`}
               className="btn w-full justify-between py-4"
             >
-              {e.name}
+              <span className="min-w-0 text-left">
+                {e.name}
+                <MovementLine movement={e.movement} />
+              </span>
               <span className="text-muted">→</span>
             </Link>
           </li>

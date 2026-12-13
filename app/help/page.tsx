@@ -168,6 +168,11 @@ export default function HelpPage() {
             削除するとその種目の過去記録も消える。
           </li>
           <li>
+            <span className="font-bold text-foreground">動きのジャンル</span> …
+            種目名の下の選択欄で「ホリゾンタルプレス」などを設定する（選んだ時点で保存）。
+            種目を選ぶ画面や記録の画面に表示される。「ジャンルなし」にすると何も出ない。
+          </li>
+          <li>
             <span className="font-bold text-foreground">メニューテンプレート</span> …
             作成 → 種目を追加・並び替え。記録時に「メニューから選ぶ」で展開。
           </li>

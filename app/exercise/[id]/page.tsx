@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { BackLink } from "@/components/ui";
+import { MovementChip } from "@/components/MovementTag";
 import { formatShort } from "@/lib/date";
 import { getExercise, getExerciseHistory, getExercisePR } from "@/lib/queries";
 import { LineTrend } from "@/components/Chart";
@@ -24,7 +25,10 @@ export default async function ExerciseHistoryPage({
     <div className="space-y-4">
       <BackLink href="/volume" label="週間ボリューム" />
       <div>
-        <span className="chip">{exercise.category}</span>
+        <span className="flex flex-wrap gap-1.5">
+          <span className="chip">{exercise.category}</span>
+          <MovementChip movement={exercise.movement} />
+        </span>
         <h1 className="mt-1 text-xl font-bold">{exercise.name}</h1>
         {pr.maxWeight > 0 && (
           <p className="mt-1 text-xs text-muted">

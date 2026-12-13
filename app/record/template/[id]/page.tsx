@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/ui";
+import { MovementLine } from "@/components/MovementTag";
 import { getTemplate } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +25,10 @@ export default async function TemplateRecordPage({
               href={`/record/exercise/${te.exerciseId}`}
               className="btn w-full justify-between py-4"
             >
-              <span>
+              <span className="min-w-0 text-left">
                 <span className="chip mr-2">{te.exercise.category}</span>
                 {te.exercise.name}
+                <MovementLine movement={te.exercise.movement} />
               </span>
               <span className="text-muted">→</span>
             </Link>

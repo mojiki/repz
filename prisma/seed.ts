@@ -2,6 +2,7 @@ import path from "node:path";
 import { PrismaLibSql } from "@prisma/adapter-libsql";
 import { PrismaClient } from "../app/generated/prisma/client";
 import { resolveDbConfig } from "../lib/db-env";
+import type { MovementKey } from "../lib/movement";
 
 // 環境変数が未設定のときだけ .env を読む
 // (DATABASE_URL を明示的に渡して Turso 本番へ seed する場合は上書きしない)
@@ -25,13 +26,32 @@ const INITIAL: Record<string, string[]> = {
   その他: ["アブローラー", "クランチ", "レッグレイズ", "プランク", "バックエクステンション"],
 };
 
+/** 初期種目の動きのジャンル (lib/movement.ts の key)。載っていない種目は指定なし */
+const MOVEMENT_BY_NAME: Record<string, MovementKey> = Object.fromEntries(
+  (
+    [
+      ["horizontal_press", ["ベンチプレス", "インクラインベンチプレス", "ダンベルプレス", "チェストプレス"]],
+      ["horizontal_pull", ["ベントオーバーロウ", "シーテッドロウ", "ワンハンドロウ"]],
+      ["vertical_press", ["ショルダープレス", "ディップス"]],
+      ["vertical_pull", ["懸垂", "ラットプルダウン"]],
+      ["hip_hinge", ["デッドリフト", "ルーマニアンデッドリフト", "バックエクステンション"]],
+      ["squat", ["スクワット", "レッグプレス", "ブルガリアンスクワット"]],
+    ] as [MovementKey, string[]][]
+  ).flatMap(([key, names]) => names.map((name) => [name, key])),
+);
+
 async function main() {
   // 冪等: 既存の種目・並び順はそのまま、不足している初期種目だけ追加する
   for (const [category, names] of Object.entries(INITIAL)) {
     for (let i = 0; i < names.length; i++) {
       await prisma.exercise.upsert({
         where: { category_name: { category, name: names[i] } },
-        create: { category, name: names[i], sortOrder: i },
+        create: {
+          category,
+          name: names[i],
+          sortOrder: i,
+          movement: MOVEMENT_BY_NAME[names[i]] ?? null,
+        },
         update: {},
       });
     }

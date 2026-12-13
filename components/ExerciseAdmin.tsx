@@ -6,9 +6,11 @@ import {
   deleteExercise,
   moveExercise,
   renameExercise,
+  setExerciseMovement,
 } from "@/app/actions";
+import { MOVEMENTS } from "@/lib/movement";
 
-type Ex = { id: number; name: string; category: string };
+type Ex = { id: number; name: string; category: string; movement: string | null };
 type Group = { category: string; exercises: Ex[] };
 
 export function ExerciseAdmin({
@@ -26,6 +28,7 @@ export function ExerciseAdmin({
 
   const [newCat, setNewCat] = useState(categories[0] ?? "胸");
   const [newName, setNewName] = useState("");
+  const [newMovement, setNewMovement] = useState("");
 
   return (
     <div className="space-y-4">
@@ -50,13 +53,19 @@ export function ExerciseAdmin({
             onChange={(e) => setNewName(e.target.value)}
           />
         </div>
+        <MovementSelect
+          label="追加する種目のジャンル"
+          value={newMovement}
+          onChange={setNewMovement}
+        />
         <button
           type="button"
           disabled={pending || !newName.trim()}
           onClick={() =>
             run(async () => {
-              await addExercise(newCat, newName);
+              await addExercise(newCat, newName, newMovement);
               setNewName("");
+              setNewMovement("");
             })
           }
           className="btn btn-sm btn-primary disabled:opacity-40"
@@ -76,6 +85,7 @@ export function ExerciseAdmin({
               last={i === g.exercises.length - 1}
               pending={pending}
               onRename={(name) => run(() => renameExercise(ex.id, name))}
+              onMovement={(movement) => run(() => setExerciseMovement(ex.id, movement))}
               onMove={(dir) => run(() => moveExercise(ex.id, dir))}
               onDelete={() =>
                 run(() => deleteExercise(ex.id))
@@ -88,12 +98,42 @@ export function ExerciseAdmin({
   );
 }
 
+function MovementSelect({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <select
+      aria-label={label}
+      className="field !py-1.5 text-sm text-muted"
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">ジャンルなし</option>
+      {MOVEMENTS.map((m) => (
+        <option key={m.key} value={m.key}>
+          {m.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function Row({
   ex,
   first,
   last,
   pending,
   onRename,
+  onMovement,
   onMove,
   onDelete,
 }: {
@@ -102,6 +142,7 @@ function Row({
   last: boolean;
   pending: boolean;
   onRename: (name: string) => void;
+  onMovement: (movement: string) => void;
   onMove: (dir: "up" | "down") => void;
   onDelete: () => void;
 }) {
@@ -128,12 +169,20 @@ function Row({
           ▼
         </button>
       </div>
-      <input
-        className="field flex-1 !py-1.5 text-sm"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={() => dirty && onRename(name)}
-      />
+      <div className="min-w-0 flex-1 space-y-1">
+        <input
+          className="field !py-1.5 text-sm"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => dirty && onRename(name)}
+        />
+        <MovementSelect
+          label={`${ex.name}のジャンル`}
+          value={ex.movement ?? ""}
+          disabled={pending}
+          onChange={onMovement}
+        />
+      </div>
       <button
         type="button"
         disabled={pending}
